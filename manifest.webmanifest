@@ -1,0 +1,17 @@
+{
+  "name": "디오라마 맵",
+  "short_name": "디오라마 맵",
+  "description": "실제 청주를 내려다보는 3D 미니어처 지도",
+  "start_url": "index.html",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#efe9db",
+  "theme_color": "#1f7a5a",
+  "lang": "ko",
+  "icons": [
+    { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "icons/icon-512-maskable.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

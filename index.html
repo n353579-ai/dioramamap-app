@@ -1,0 +1,181 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<script>if (new URLSearchParams(location.search).get('promo') === '1') location.replace('map.html' + location.search);</script>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>청주 미니어처 지도 - 실제 청주를 3D로 보는 실시간 지도</title>
+<meta name="description" content="청주 성안길·육거리시장·사직동 등 청주 전체를 실제 건물 위치와 높이로 만든 3D 미니어처 지도. 실시간 날씨, 실제 버스 위치와 도착 예정, 교통정보를 보고 친구와 위치를 나눌 수 있어요.">
+<meta property="og:type" content="website">
+<meta property="og:title" content="청주 미니어처 지도">
+<meta property="og:description" content="청주 성안길·육거리시장·사직동 등 청주 전체를 실제 건물 위치와 높이로 만든 3D 미니어처 지도. 실시간 날씨, 실제 버스 위치와 도착 예정, 교통정보를 보고 친구와 위치를 나눌 수 있어요.">
+<meta property="og:image" content="https://n353579-ai.github.io/dioramamap-app/icons/icon-512.png">
+<meta name="robots" content="index,follow">
+<link rel="icon" type="image/png" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/icon-192.png">
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#1f7a5a">
+<style>
+html,body{margin:0;height:100%;overflow:hidden;background:#d8cfbc}
+iframe{position:fixed;inset:0;width:100%;height:100%;border:0}
+#shot{position:fixed;inset:0;width:100%;height:100%;object-fit:cover;z-index:5;display:none}
+</style>
+</head>
+<body>
+<noscript><h1>청주 미니어처 지도</h1><p>청주 성안길·육거리시장·사직동 등 청주 전체를 실제 건물 위치와 높이로 만든 3D 미니어처 지도. 실시간 날씨, 실제 버스 위치와 도착 예정, 교통정보를 보고 친구와 위치를 나눌 수 있어요.</p><p>성안길, 육거리시장, 철당간, 사직동, 율량동, 용암동, 가경동, 복대동, 지웰시티 등 청주 28개 구역의 건물과 길, 버스 정류장을 볼 수 있습니다. 이 지도는 자바스크립트가 필요합니다.</p></noscript>
+<img id="shot" alt="">
+<script>
+/* 바깥 틀. 지도 본체는 map.html 이고, 여기서는 그것을 틀(iframe) 안에 띄운다. 주소 뒤에 붙인 것(?tile=, ?x=&z=, ?all=1, ?test=1 ...)은 그대로 map.html 에 넘긴다.
+   하는 일: 보는 곳이 옆 동네로 넘어가면 map.html 이 "옮겨 달라(hop)"고 알려 온다.
+   (1) 여유가 있는 기기: 보던 화면은 그대로 두고, 보이지 않는 둘째 틀에서 옆 동네 화면을 미리 짓는다. 다 지어지면 보던 자리·각도를 넘겨주고 바꿔 끼운 뒤 옛 틀을 없앤다 (화면이 끊기지 않는다).
+   (2) 메모리가 적은 기기(아이폰·아이패드, 메모리 4GB 미만): 보던 화면을 사진으로 찍어 깔아 두고, 옛 틀을 없앤 뒤 새로 짓는다 (두 벌을 한꺼번에 들고 있지 않으려고).
+   옛 틀을 통째로 없애므로 그 화면이 쓰던 메모리와 그림 장치가 다 풀린다 */
+(function () {
+  var ORIGIN = location.origin, shot = document.getElementById('shot'), cur = null, next = null, busy = false, timer = 0, waitShot = false, pendQ = null;
+  function make(Q, hidden) { var f = document.createElement('iframe'); f.setAttribute('allow', 'geolocation'); f.title = '청주 미니어처 지도';
+    if (hidden) { f.style.opacity = '0'; f.style.pointerEvents = 'none'; f.style.zIndex = '3'; }
+    Q.set('mob', (matchMedia('(max-width:700px)').matches || ('ontouchstart' in window)) ? '1' : '0'); Q.set('pt', innerWidth < innerHeight ? '1' : '0');   // 화면 크기는 여기서 재서 알려 준다
+    f.src = 'map.html?' + Q.toString(); f.addEventListener('load', function () { if (f === cur) try { f.contentWindow.focus(); } catch (e) {} }); document.body.appendChild(f); return f; }
+  function query(x, z) { var Q = new URLSearchParams(location.search); ['x', 'z', 'tile', 'all', 'near', 'bg', 'host', 'mob', 'pt', 'first', 'gps'].forEach(function (k) { Q.delete(k); }); Q.set('x', x); Q.set('z', z); return Q; }
+  var upX = null, upZ = null;   // 내 자리 한 칸만 먼저 열었으면, 첫 화면이 뜬 뒤 둘레 칸을 뒤에서 지어 바꿔 끼운다
+  var Q0 = new URLSearchParams(location.search); Q0.set('host', '1'); Q0.delete('bg');
+  /* 시작은 내 GPS 위치에서 한다 (회장님: "무조건 GPS기반으로 시작해야돼"). 위치를 받으면 그 둘레 칸만 먼저 읽어서 빨리 열린다. 위치는 칸을 고르는 데만 쓰고 서버로 보내지 않는다.
+     주소에 ?x= ?z= ?tile= ?all= ?near= ?test= ?nogps=1 이 있으면 (사람이 자리를 정한 것이므로) 위치를 묻지 않는다.
+     위치를 못 받거나(거절·신호 없음·8초 넘게 안 옴) 만들어 둔 칸 밖(청주 밖)이면 성안길에서 시작하고 그 까닭을 잠깐 알린다.
+     만들어 둔 칸의 범위: 성안길 한가운데에서 동쪽 -7000~5000m, 남쪽 -5000~5000m (tiles/index.js 의 col -3~2, row -2~2) */
+  /* 옆 동네로 넘어가는 동안 뒤에서 새 화면을 짓느라 보던 화면이 잠깐씩 멈춘다 (넘어가는 3.5초 동안 50ms 넘는 멈춤 11번, 가장 긴 1.27초). 이유를 알리면 덜 답답하다 (회장님 제안) */
+  var hopEl = null, hopT = 0, hopShow = 0, hopTarget = 0, hopTick = 0;
+  function hopPaint() { if (!hopEl) return; var f = Math.max(0.03, Math.min(1, hopShow)); hopEl.querySelector('.fill').style.width = Math.round(f * 100) + '%'; hopEl.querySelector('.pct').textContent = Math.round(f * 100) + '%'; }
+  var HOPSUB = function (t) { return /받는|읽는/.test(t || '') ? '지도 자료를 읽는 중…' : /세우|짓/.test(t || '') ? '건물과 길을 세우는 중…' : /준비|확인/.test(t || '') ? '화면을 준비하는 중…' : t || '새 동네를 준비하는 중…'; };
+  function hopProg(f, t) { if (!hopEl || hopEl.style.display === 'none') return; hopTarget = Math.max(hopTarget, Math.min(0.97, f)); if (t) hopEl.querySelector('.sub').textContent = HOPSUB(t); }
+  function hopMsg(on, txt) { if (!hopEl) { hopEl = document.createElement('div'); hopEl.setAttribute('role', 'status'); hopEl.style.cssText = 'position:fixed;z-index:41;left:50%;top:50%;transform:translate(-50%,-50%);display:none;width:min(440px,88vw);box-sizing:border-box;padding:24px 28px 22px;border-radius:22px;background:rgba(255,252,246,.97);border:1px solid #e3dccb;box-shadow:0 18px 48px rgba(31,42,46,.28);color:#1f2a2e;font-family:system-ui,"Malgun Gothic",sans-serif;pointer-events:none';
+      hopEl.innerHTML = '<style>@keyframes hopspin{to{transform:rotate(360deg)}}@keyframes hopsheen{from{background-position:0 0}to{background-position:40px 0}}</style>' +
+        '<div style="display:flex;align-items:center;gap:14px"><span style="width:30px;height:30px;border-radius:50%;border:4px solid #d4ddd6;border-top-color:#1f7a5a;animation:hopspin .8s linear infinite;flex:none"></span><div style="min-width:0"><div style="font-size:21px;font-weight:800;letter-spacing:-.2px">둘레 지도를 불러오는 중</div><div class="sub" style="margin-top:3px;font-size:14px;color:#51625c">새 동네를 준비하는 중…</div></div></div>' +
+        '<div style="margin-top:18px;height:14px;border-radius:99px;background:#e6dfcf;overflow:hidden"><div class="fill" style="height:100%;width:3%;border-radius:99px;background:linear-gradient(90deg,#1f7a5a,#35b58a);box-shadow:inset 0 0 0 1px rgba(255,255,255,.25);transition:width .25s ease-out"></div></div>' +
+        '<div style="margin-top:9px;display:flex;justify-content:space-between;font-size:13px;color:#7a8a83"><span>잠깐 느려질 수 있어요</span><b class="pct" style="color:#1f7a5a">3%</b></div>'; document.body.appendChild(hopEl); }
+    clearTimeout(hopT); clearInterval(hopTick);
+    if (on) { hopShow = 0.03; hopTarget = 0.08; hopEl.querySelector('.sub').textContent = txt || '새 동네를 준비하는 중…'; hopPaint(); hopEl.style.display = 'block';
+      hopTick = setInterval(function () { var cap = Math.min(0.96, hopTarget + 0.06); hopShow += (cap - hopShow) * 0.1; hopPaint(); }, 200);   // 진행 소식이 뜸해도 막대가 멈춰 보이지 않게 조금씩 따라간다
+      hopT = setTimeout(function () { hopEl.style.display = 'none'; clearInterval(hopTick); }, 150000); }
+    else { if (hopEl.style.display !== 'none') { hopShow = 1; hopPaint(); hopEl.querySelector('.sub').textContent = '다 됐어요'; var h = hopEl; setTimeout(function () { h.style.display = 'none'; }, 350); } } }
+  function toast(t) { var d = document.createElement('div'); d.textContent = t; d.style.cssText = 'position:fixed;z-index:40;left:50%;bottom:120px;transform:translateX(-50%);background:rgba(30,40,38,.86);color:#fff;font:700 14px system-ui,sans-serif;padding:9px 16px;border-radius:999px;max-width:calc(100vw - 24px);text-align:center;pointer-events:none'; document.body.appendChild(d); setTimeout(function () { d.remove(); }, 7000); }
+  function start0(note) { if (cur) return; cur = make(Q0, false); if (note) toast(note); }
+  var explicit = ['x', 'z', 'tile', 'all', 'near', 'test', 'nogps'].some(function (k) { return Q0.has(k); });
+  /* 메모리 넉넉한 폰(브라우저가 알려 주는 기기 메모리 6GB 이상, 전에 느려서 둘레만 올리기로 바뀐 기기 제외)은 청주 전체를 처음부터 한 번에 연다. 시작 화면의 진행 막대로 받기·세우기를 보여 준다 (회장님 2026-12-20: "그냥 전체가 다 뜨게 해. 다운로드 막대가 보이게"). 주소에 ?staged=1 이면 예전(한 칸 먼저) 방식 */
+  var fullPhone = (function () { try { if (Q0.get('staged') === '1' || !matchMedia('(max-width:700px)').matches && !('ontouchstart' in window)) return false; var nearPref = Date.now() - (+localStorage.getItem('cjNear') || 0) < 1800000; return !nearPref && (navigator.deviceMemory || 0) >= 6; } catch (e) { return false; } })();
+  /* 주소에 자리(x, z)만 있고 칸·전체·시험 표시가 없으면(새로고침, 공유한 주소) 그 자리 칸 하나만 먼저 열고 둘레 칸은 뒤에서 지어 바꿔 끼운다 */
+  if (Q0.has('x') && Q0.has('z') && !['tile', 'all', 'near', 'test', 'first'].some(function (k) { return Q0.has(k); })) { if (fullPhone) { Q0.set('first', '1'); Q0.set('edgeall', '1'); } else { Q0.set('first', '1'); upX = +Q0.get('x') || 0; upZ = +Q0.get('z') || 0; } }
+  if (explicit || !navigator.geolocation) start0(); else (function () {
+    var done = false, ov = document.createElement('div');
+    ov.style.cssText = 'position:fixed;inset:0;z-index:30;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:24px;text-align:center;background:#efe9db;color:#1f2a2e;font-family:system-ui,\'Malgun Gothic\',sans-serif';
+    ov.innerHTML = '<div style="font-size:20px;font-weight:800">내 위치에서 시작합니다</div><div style="font-size:15px;line-height:1.5;color:#51625c">위치를 물어보면 <b>허용</b>을 눌러 주세요.<br>내 둘레의 지도부터 빠르게 열립니다.<br>위치는 이 기기에서만 쓰고 서버로 보내지 않습니다.</div><button type="button" style="min-height:46px;padding:0 20px;border:1px solid #cfc7b4;border-radius:999px;background:#fff;font-size:15px;font-weight:800;color:#1f2a2e">성안길에서 시작</button>';
+    document.body.appendChild(ov);
+    function go(note, x, z) { if (done) return; done = true; ov.remove(); if (x != null) { Q0.set('x', Math.round(x)); Q0.set('z', Math.round(z)); Q0.set('gps', '1'); if (!Q0.has('all') && !Q0.has('near') && !Q0.has('tile')) { Q0.set('first', '1'); if (fullPhone) Q0.set('edgeall', '1'); else { upX = Math.round(x); upZ = Math.round(z); } } } start0(note); }
+    ov.querySelector('button').addEventListener('click', function () { go(); });
+    function ask() { navigator.geolocation.getCurrentPosition(function (p) {
+        var x = (p.coords.longitude - 127.489) / 0.0000112, z = (36.6356 - p.coords.latitude) / 0.000009;
+        if (x >= -7000 && x <= 5000 && z >= -5000 && z <= 5000) go(null, x, z); else go('지금 계신 곳은 만들어 둔 청주 지도 밖이라 성안길에서 시작합니다');
+      }, function (e) { go(e && e.code === 1 ? '위치를 허용하지 않아 성안길에서 시작합니다 (주소창 왼쪽에서 위치를 허용하면 내 위치에서 시작합니다)' : '위치를 받지 못해 성안길에서 시작합니다'); }, { enableHighAccuracy: false, timeout: 8000, maximumAge: 300000 }); }
+    try { if (navigator.permissions && navigator.permissions.query) navigator.permissions.query({ name: 'geolocation' }).then(function (s) { if (s.state === 'denied') go('위치를 허용하지 않아 성안길에서 시작합니다 (주소창 왼쪽에서 위치를 허용하면 내 위치에서 시작합니다)'); else ask(); }, ask); else ask(); } catch (e) { ask(); }
+  })();
+  function roomy() { var ua = navigator.userAgent, f = new URLSearchParams(location.search).get('hop'); if (f === 'snap') return false; if (f === 'double') return true;   // 시험용: 주소에 ?hop=snap 을 붙이면 사진 방식(아이폰용)을, ?hop=double 이면 두 벌 방식을 억지로 쓴다
+    if (/iPhone|iPad|iPod/.test(ua)) return false;
+    /* 두 벌을 한꺼번에 띄우는 방식은 넘어가는 동안 메모리가 두 배가 된다. 왔다 갔다 하면 크롬이 "메모리가 부족해요"로 탭을 죽여서(회장님 화면), 처음 한 번(시작할 때 둘레 칸으로 바꿔 끼우는 것 포함 두 번)만 이 방식을 쓰고
+       그 뒤로는 옛 화면을 먼저 없애고 새로 짓는 방식(사진을 깔아 둠)으로 한다. 시험(둘레 9칸, 3번 넘어간 뒤): 두 벌 방식 6.7GB, 이 방식 3.7GB */
+    if (api.hops >= 2 && !(navigator.deviceMemory >= 8)) return false;   // 누수(바깥 문서에 건 전체 화면 이벤트가 옛 화면을 붙듦)는 고쳤다. 메모리가 넉넉한 기기(8GB 이상으로 보고됨)는 매번 부드러운 방식을 쓴다
+    return navigator.deviceMemory ? navigator.deviceMemory >= 4 : true; }
+  function kill(f) { var km = (location.search.match(/[?&]killmode=(\w+)/) || [])[1] || '';   // killmode 는 누수 시험용 (blank: 빈 페이지로 이동시킨 뒤 지움)
+    try { if (!/[?&]nodispose=1/.test(location.search)) f.contentWindow.__dispose && f.contentWindow.__dispose(); } catch (e) {}
+    if (km === 'blank') { try { f.contentWindow.stop(); } catch (e) {} f.src = 'about:blank'; setTimeout(function () { f.remove(); }, 300); } else f.remove(); }   // 옛 틀: 그림 장치 메모리를 먼저 돌려주고 지운다
+  function swap() { if (!next) return; clearTimeout(timer); var old = cur; cur = next; next = null; cur.style.opacity = '1'; cur.style.pointerEvents = 'auto'; cur.style.zIndex = '';
+    kill(old); try { cur.contentWindow.focus(); } catch (e) {} busy = false; hopMsg(false); api.hops++; if (pendQ) { history.replaceState(null, '', location.pathname + '?' + pendQ.toString()); pendQ = null; } }
+  function startFresh() { var old = cur, Q = pendQ; Q.set('host', '1'); if (old) kill(old); cur = make(Q, false); ['host', 'mob', 'pt'].forEach(function (k) { Q.delete(k); }); history.replaceState(null, '', location.pathname + '?' + Q.toString()); pendQ = null;
+    timer = setTimeout(function () { shot.style.display = 'none'; busy = false; hopMsg(false); }, 120000); }
+  function hopTo(x, z, wantAll, silent) { if (busy) return; busy = true; if (!wantAll && !silent) hopMsg(true);   /* 처음 한 칸 뒤 둘레·전체로 바꾸는 것은 몰래 한다 (카드를 안 띄움). 사용자가 옆 동네로 끌어 가서 넘어갈 때만 카드 */ api.mode = roomy() ? 'double' : 'snapshot'; pendQ = query(x, z);
+    if (roomy()) { var Q = new URLSearchParams(pendQ.toString()); Q.set('host', '1'); Q.set('bg', '1');
+      /* 컴퓨터는 처음 한 칸이 뜬 뒤 청주 전체를 한 번에 올린다 (회장님: 한 번 받으면 옆 동네로 갈 때마다 "불러오는 중"이 뜨지 않게). 주소에는 all 을 안 적어 새로고침하면 다시 한 칸 먼저 빨리 뜬다. 전에 느려서 둘레만 올리기로 바뀐 기기(cjNear)와 휴대폰은 그대로 둘레만 */
+      var nearPref = false; try { nearPref = Date.now() - (+localStorage.getItem('cjNear') || 0) < 1800000; } catch (e) {}
+      if (wantAll && Q.get('mob') !== '1' && !nearPref && !matchMedia('(max-width:700px)').matches && !('ontouchstart' in window)) Q.set('all', '1'); next = make(Q, true); timer = setTimeout(swap, 150000); }
+    else { waitShot = true; cur.contentWindow.postMessage({ cj: 'snap' }, ORIGIN); setTimeout(function () { if (waitShot) { waitShot = false; startFresh(); } }, 1500); } }
+  addEventListener('message', function (e) { if (e.origin !== ORIGIN || !e.data || !e.data.cj) return; var m = e.data, src = e.source;
+    if (m.cj === 'hop' && cur && src === cur.contentWindow) hopTo(m.x, m.z, false, !!m.silent);   // silent: 손을 뗀 뒤 뒤에서 몰래 짓는 교체라 "불러오는 중" 카드를 안 띄운다
+    else if (m.cj === 'prog' && next && src === next.contentWindow && !(cur && src === cur.contentWindow) && (bgF = Math.max(bgF, Math.min(1, m.f || 0))) < 0) {}
+    else if (m.cj === 'prog' && ((next && src === next.contentWindow) || (cur && src === cur.contentWindow && busy))) hopProg(m.f, m.t);
+    else if (m.cj === 'snapped' && waitShot && src === cur.contentWindow) { waitShot = false; if (m.url) { shot.src = m.url; shot.style.display = 'block'; } startFresh(); }
+    else if (m.cj === 'ready' && upX != null && cur && src === cur.contentWindow && !next) { var ux = upX, uz = upZ; upX = null; setTimeout(function () { hopTo(ux, uz, true); }, 600); }
+    else if (m.cj === 'ready') { if (next && src === next.contentWindow) cur.contentWindow.postMessage({ cj: 'getCam' }, ORIGIN);
+      else if (cur && src === cur.contentWindow && shot.style.display === 'block') { clearTimeout(timer); shot.style.display = 'none'; busy = false; hopMsg(false); api.hops++; } }
+    else if (m.cj === 'cam' && next && src === cur.contentWindow) { m.cj = 'setCam'; next.contentWindow.postMessage(m, ORIGIN); setTimeout(swap, 160); } });
+  /* 시험용: 바깥에서 __cj 를 부르면 지금 보이는 지도의 것을 준다 */
+  /* 뒤에서 올라오는 지도 진행 표시 (회장님: "처음에는 바로 뜨게 하고, 로딩이 보이게 하면서 3분의 2는 뜨게 하고, 그다음 전체를 뜨게"). 화면을 막지 않는 작은 막대:
+     첫 지도가 뜨면 → 둘레 지도를 뒤에서 짓는 동안만 막대를 보인다 (새 화면이 보내는 진행) → 바뀌면 사라진다. 그 뒤 나머지는 표시 없이 조용히 받는다 */
+  var bgF = 0, pillEl = null, pillDone = false, pillHide = 0, pillAt = 0;
+  function pillSet(p, txt) { if (!pillEl) { pillEl = document.createElement('div'); pillEl.setAttribute('role', 'status'); pillEl.style.cssText = 'position:fixed;z-index:39;left:50%;bottom:184px;transform:translateX(-50%);display:none;width:min(320px,86vw);box-sizing:border-box;padding:10px 14px 11px;border-radius:16px;background:rgba(255,252,246,.94);border:1px solid #e3dccb;box-shadow:0 4px 14px rgba(31,42,46,.18);font:800 14px system-ui,"Malgun Gothic",sans-serif;color:#1f2a2e;pointer-events:none;transition:opacity .4s';
+      pillEl.innerHTML = '<div style="display:flex;justify-content:space-between;gap:8px"><span class="t"></span><b class="p" style="color:#1f7a5a"></b></div><div style="margin-top:7px;height:7px;border-radius:99px;background:#e6dfcf;overflow:hidden"><div class="f" style="height:100%;width:0;border-radius:99px;background:linear-gradient(90deg,#1f7a5a,#35b58a);transition:width .3s"></div></div>'; document.body.appendChild(pillEl); }
+    if (!pillEl.querySelector('.t')) { pillEl.innerHTML = '<div style="display:flex;justify-content:space-between;gap:8px"><span class="t"></span><b class="p" style="color:#1f7a5a"></b></div><div style="margin-top:7px;height:7px;border-radius:99px;background:#e6dfcf;overflow:hidden"><div class="f" style="height:100%;width:0;border-radius:99px;background:linear-gradient(90deg,#1f7a5a,#35b58a);transition:width .3s"></div></div>'; rowsEl = null; }
+    pillEl.style.opacity = '1'; pillEl.style.display = 'block'; pillEl.querySelector('.t').textContent = txt; pillEl.querySelector('.p').textContent = Math.round(p * 100) + '%'; pillEl.querySelector('.f').style.width = Math.round(p * 100) + '%'; }
+  /* 전체 완성 막대: 건물·길 / 차량 / 버스 세 줄이 각각 퍼센트로 차고, 셋이 다 100%가 되면 사라진다 (회장님: "전체가 다 뜨면 사라지게", "건물·길 100% 완료, 차량 진행 중 50... 100% 완료") */
+  var stAt = 0, rowsEl = null;
+  function rowsSet(rows) {
+    if (!pillEl) pillSet(0.01, '');
+    if (!rowsEl || !rowsEl.parentNode) { rowsEl = document.createElement('div'); pillEl.innerHTML = ''; pillEl.appendChild(rowsEl); }
+    rowsEl.innerHTML = rows.map(function (r) { var pc = Math.round(Math.min(1, r[1]) * 100), ok = pc >= 100; return '<div style="margin:5px 0 7px"><div style="display:flex;justify-content:space-between;gap:8px"><span>' + r[0] + '</span><b style="color:#1f7a5a">' + (ok ? '완료' : pc + '%') + '</b></div><div style="margin-top:5px;height:6px;border-radius:99px;background:#e6dfcf;overflow:hidden"><div style="height:100%;width:' + pc + '%;border-radius:99px;background:linear-gradient(90deg,#1f7a5a,#35b58a);transition:width .3s"></div></div></div>'; }).join('');
+    pillEl.style.opacity = '1'; pillEl.style.display = 'block'; }
+  function rowsTick(b) {   // b: 건물·길 진행(0~1). 차량·버스는 지도 화면 안의 상태로 단계별 어림 (차량: 교통정보 받기 → 차 놓기, 버스: 첫 위치 받기)
+    stAt = stAt || Date.now(); var c = 0.1, v = 0.2;
+    try { var w = cur.contentWindow.__cj; if (w) { if (w.carSim && w.carSim.n > 0) c = 1; else if (w.traf && (w.traf.ok > 0 || w.traf.fail > 0)) c = 0.6; else if (w.traf && w.traf.at) c = 0.3; if (w.realStat && w.realStat.asked > 0) v = 1; else if (w.realStat && w.realStat.at) v = 0.6; } } catch (e) {}
+    var late = Date.now() - stAt > 90000; if (late && b >= 1) { c = 1; v = 1; }   // 90초가 넘어도 안 되는 곳(교통정보를 못 받는 서버 등)은 건물·길이 끝나면 포기
+    var now = Date.now(), all = [['건물·길', b], ['차량(보는 곳 둘레만)', c], ['버스', v]];   // 차는 보는 곳 둘레 1.15km(폰 0.7km) 길에만 놓는다: 청주 전체에 한꺼번에 놓으면 화면이 느려져서 (아직 안 만든 것)
+    window.__rowDone = window.__rowDone || {}; var show = all.filter(function (r) { if (r[1] >= 1) { window.__rowDone[r[0]] = window.__rowDone[r[0]] || now; return now - window.__rowDone[r[0]] < 1800; } return true; });
+    if (show.length) rowsSet(show);
+    if (b >= 1 && c >= 1 && v >= 1) { pillDone = true; setTimeout(function () { pillEl.style.opacity = '0'; setTimeout(function () { pillEl.style.display = 'none'; }, 450); }, 1800); } }
+  setInterval(function () { if (pillDone) return; try {
+    if (!cur) return; var p = null, t = '';
+    if (Q0.get('edgeall') === '1') { var es = cur.contentWindow.__edge && cur.contentWindow.__edge.stat && cur.contentWindow.__edge.stat(); if (es && es['칸'] > 0) { var dn = es['칸완성'] || 0, tot = es['칸']; rowsTick(dn >= tot && !(es['남음'] > 0) ? 1 : Math.min(0.97, Math.max(0.03, dn / tot))); return; } else { p = 0.02; t = '청주 전체 불러오기 준비'; } }
+    else if (next) { p = 0.05 + 0.9 * bgF; t = '둘레 지도를 만드는 중'; }
+    else if (upX != null) { p = 0.04; t = '첫 지도 완성 · 둘레 지도 준비 시작'; }
+    else if (api.hops > 0) {   // 둘레 지도가 올라온 뒤에도 나머지 청주를 다 받을 때까지 둔다 (받는 파일 수로). 미리 받기가 안 도는 기기(데이터 절약 등)는 40초 뒤 건물·길을 끝난 것으로 본다
+      var pw = cur.contentWindow, pf = pw.__prefetch; pillAt = pillAt || Date.now();
+      var b = pf ? (pf.done >= pf.total ? 1 : Math.max(0.03, pf.done / pf.total)) : (Date.now() - pillAt < 40000 && !(function () { try { return pw.localStorage.getItem('cjPrefetch'); } catch (e) { return 1; } })() ? 0.02 : 1);
+      rowsTick(b); return; }
+    if (p != null) pillSet(p, t); else if (pillEl) pillEl.style.display = 'none'; } catch (e) {} }, 400);
+  setInterval(function () { try { var sh = cur.contentDocument.getElementById('sheet'); if (pillEl) pillEl.style.visibility = sh && !sh.hidden ? 'hidden' : ''; } catch (e) {} }, 300);   /* 정보 창(초대 들어가기 등)이 열려 있는 동안은 막대가 이름 칸을 가리지 않게 숨긴다 */
+  /* 앱으로 설치 (홈 화면에 깔기): 서비스 워커가 한 번 받은 지도 자료를 기기에 저장해 두고, 설치하면 앱처럼 전체 화면으로 열린다. 설치 가능할 때만 작은 단추가 뜬다 (한 번 닫거나 설치하면 다시 안 뜬다) */
+  if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === '127.0.0.1' || location.hostname === 'localhost')) addEventListener('load', function () { navigator.serviceWorker.register('sw.js').catch(function () {}); });
+  (function () { var ev = null, chip = null, standalone = matchMedia('(display-mode: standalone)').matches || navigator.standalone, off = false; try { off = !!localStorage.getItem('cjInstallOff'); } catch (e) {}
+    function hide(rem) { if (chip) chip.style.display = 'none'; if (rem) try { localStorage.setItem('cjInstallOff', '1'); } catch (e) {} }
+    addEventListener('beforeinstallprompt', function (e) { ev = e; return;   /* 회장님 뜻으로 '앱 설치' 단추는 화면에 안 띄운다 (브라우저 메뉴의 '홈 화면에 추가'로 설치할 수 있다) */
+      chip = document.createElement('button'); chip.type = 'button'; chip.textContent = '앱 설치'; chip.style.cssText = 'position:fixed;z-index:38;right:8px;top:' + (matchMedia('(max-width:700px)').matches ? 66 : 40) + 'px;min-height:34px;padding:0 12px;border:0;border-radius:999px;background:#1f7a5a;color:#fff;font:800 13px system-ui,"Malgun Gothic",sans-serif;box-shadow:0 3px 10px rgba(31,42,46,.25);opacity:.9';   /* 지도 한가운데를 가리지 않게 구석에 작게 두고 12초 뒤에는 저절로 치운다 (다시 뜨지 않게 기억하지는 않는다) */
+      setTimeout(function () { hide(false); }, 12000);
+      chip.onclick = function () { ev.prompt(); ev.userChoice.then(function (c) { hide(true); }); ev = null; }; document.body.appendChild(chip);
+      setTimeout(function () { if (chip && !off) { chip.style.opacity = '.85'; } }, 100); });
+    addEventListener('appinstalled', function () { hide(true); }); window.__installChip = function () { return !!chip; }; })();
+  var api = { hops: 0, mode: '', get frame() { return cur; }, get building() { return !!next; } }; window.__host = api;
+  Object.defineProperty(window, '__cj', { get: function () { try { return cur.contentWindow.__cj; } catch (e) { return undefined; } } });
+  Object.defineProperty(window, '__map', { get: function () { return cur.contentWindow; } });
+})();
+</script>
+<script>
+/* 초대 주소(?room=)를 안드로이드에서 열었으면 앱으로 갈지 먼저 묻는다. 카카오톡 안 브라우저처럼 앱 연결(App Links)이 안 먹는 곳에서도 되게 intent 주소를 쓴다.
+   앱이 없거나 초대를 못 받는 옛 버전(1.0.0)이면 플레이 스토어가 열린다. 아이폰은 앱이 없어서 안 띄운다 */
+(function () {
+  var room = (new URLSearchParams(location.search).get('room') || '').replace(/[^A-Za-z0-9]/g, '').slice(0, 24);
+  if (room.length < 8 || !/Android/i.test(navigator.userAgent)) return;
+  var store = 'https://play.google.com/store/apps/details?id=com.dioramamap.app';
+  var d = document.createElement('div'); d.id = 'toApp';
+  d.style.cssText = 'position:fixed;inset:0;z-index:99999;background:rgba(20,30,28,.55);display:flex;align-items:center;justify-content:center;padding:20px;font-family:system-ui,sans-serif';
+  d.innerHTML = '<div style="background:#fff;border-radius:18px;padding:22px;max-width:340px;width:100%;box-sizing:border-box;text-align:center;color:#1f2a2e;word-break:keep-all">' +
+    '<div style="font-size:19px;font-weight:800">친구가 위치를 같이 보자고 초대했어요</div>' +
+    '<div style="font-size:14px;line-height:1.5;color:#55625c;margin:8px 0 16px">앱으로 열면 화면이 꺼져도 위치가 계속 가요.</div>' +
+    '<a id="toAppGo" style="display:block;background:#1f7a5a;color:#fff;text-decoration:none;font-size:17px;font-weight:800;border-radius:12px;padding:15px">앱으로 열기</a>' +
+    '<button id="toAppWeb" style="font:inherit;font-size:15px;width:100%;margin-top:8px;padding:13px;border:1px solid #cfd6cf;border-radius:12px;background:#fff;color:#1f2a2e">웹으로 보기</button>' +
+    '<div style="display:flex;gap:8px;margin-top:8px"><a href="' + store + '" style="flex:1;padding:12px 4px;border-radius:12px;background:#eef3ef;color:#1f2a2e;text-decoration:none;font-size:14px;font-weight:700">플레이 스토어</a>' +
+    '<a href="https://galaxystore.samsung.com/detail/com.dioramamap.app" style="flex:1;padding:12px 4px;border-radius:12px;background:#eef3ef;color:#1f2a2e;text-decoration:none;font-size:14px;font-weight:700">갤럭시 스토어</a></div>' +
+    '<div style="font-size:12.5px;line-height:1.5;color:#6b7a72;margin-top:12px">앱이 없으면 스토어에서 받은 뒤, 초대 주소를 다시 눌러 주세요.</div></div>';
+  document.body.appendChild(d);
+  document.getElementById('toAppGo').href = 'intent://join?room=' + room + '#Intent;scheme=dioramamap;package=com.dioramamap.app;S.browser_fallback_url=' + encodeURIComponent(store) + ';end';
+  document.getElementById('toAppWeb').addEventListener('click', function () { d.remove(); });
+})();
+</script>
+</body>
+</html>

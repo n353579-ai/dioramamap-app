@@ -1,0 +1,15 @@
+[
+ {
+  "relation": [
+   "delegate_permission/common.handle_all_urls"
+  ],
+  "target": {
+   "namespace": "android_app",
+   "package_name": "com.dioramamap.app",
+   "sha256_cert_fingerprints": [
+    "69:FC:AB:F2:7F:CE:4B:5C:F9:51:AA:D7:E1:B8:A3:28:7C:29:AD:ED:6A:66:7D:32:88:66:1B:E6:4C:6D:8E:1D",
+    "07:17:CF:98:3F:2B:DE:30:97:C8:E5:AB:DA:01:6F:3A:77:C9:30:35:DF:3A:52:8C:BD:24:71:03:4E:2D:F1:F4"
+   ]
+  }
+ }
+]
