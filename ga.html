@@ -1,0 +1,25 @@
+<!DOCTYPE html>
+<html lang="ko"><head><meta charset="utf-8"><meta name="robots" content="noindex"><title>디오라마 맵</title></head><body>
+<script>
+/* ga.js 가 만드는 보이지 않는 틀. 구글 태그는 설정과 상관없이 브라우저의 실제 주소를 보내므로, 태그가 도는 곳의 주소를 꼬리(?room=, ?x=&z=) 없는 것으로 바꾼 뒤에 태그를 받는다.
+   따로 열면 아무것도 안 한다. */
+(function () {
+  var d; try { d = window.parent !== window && parent.cjGaData; } catch (e) {}
+  if (!d) return;
+  history.replaceState(null, '', location.origin + parent.location.pathname);   // 쿼리와 # 는 버린다
+  Object.defineProperty(document, 'referrer', { get: function () { return d.ref; } });
+  document.title = d.title;
+  window.dataLayer = [];
+  function gtag() { window.dataLayer.push(arguments); }
+  gtag('js', new Date());
+  gtag('config', d.id, { allow_google_signals: false, allow_ad_personalization_signals: false });   // 페이지 조회 1번은 여기서 나간다
+  window.cjEvent = function (name, params) { gtag('event', name, params || {}); };
+  // 숨은 틀은 머문 시간이 안 잡히므로, 화면을 보고 10초가 지나면 한 번 알려 준다(다시 온 사람도 활성 사용자로 세어진다)
+  var seen = 0, t = setInterval(function () {
+    var on = false; try { on = parent.document.visibilityState === 'visible'; } catch (e) {}
+    if (on && ++seen >= 10) { clearInterval(t); gtag('event', 'stay_10s', { engagement_time_msec: 10000 }); }
+  }, 1000);
+  var s = document.createElement('script'); s.async = true; s.src = 'https://www.googletagmanager.com/gtag/js?id=' + d.id; document.head.appendChild(s);
+})();
+</script>
+</body></html>
