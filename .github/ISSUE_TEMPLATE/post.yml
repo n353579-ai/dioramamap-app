@@ -1,5 +1,5 @@
 name: 청주 소식 쓰기
-description: 축제·행사·장날 소식을 올립니다. 올리면 1~3분 뒤 웹 글과 지도 깃발로 저절로 나옵니다. (저장소 주인이 쓴 글만 실립니다)
+description: 축제·행사·장날·가게 소식을 올립니다. 올리면 1~3분 뒤 웹 글과 지도 깃발로 저절로 나옵니다. (저장소 주인이 쓴 글만 실립니다)
 title: ""
 body:
   - type: markdown
@@ -9,7 +9,7 @@ body:
     id: kind
     attributes:
       label: 종류
-      options: [축제·행사, 공연·전시, 시장·장날, 알림]
+      options: [축제·행사, 공연·전시, 시장·장날, 가게 소식, 가게 소식 (광고), 알림]
     validations: { required: true }
   - type: input
     id: start
@@ -44,6 +44,5 @@ body:
     id: source
     attributes:
       label: 출처 주소
-      description: 날짜와 장소를 확인한 공식 페이지 (청주시, 주최 측 등)
+      description: 날짜와 장소를 확인한 공식 페이지 (청주시, 주최 측 등). 가게 소식만 비워도 됩니다
       placeholder: "https://www.cheongju.go.kr/..."
-    validations: { required: true }

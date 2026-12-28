@@ -74,7 +74,8 @@ for i in issues:
     n, t, f, bad = i['number'], i['title'].strip(), fields(i['body']), []
     if not t: bad.append('제목이 없습니다.')
     if not f.get('body'): bad.append('"내용" 칸이 비어 있습니다.')
-    if not re.match(r'^https?://\S+$', f.get('src', '')): bad.append('"출처 주소"가 http 로 시작하는 주소가 아닙니다. 날짜와 장소를 확인한 공식 페이지 주소가 있어야 싣습니다.')
+    shop = f.get('kind', '').startswith('가게 소식')
+    if not (shop and not f.get('src')) and not re.match(r'^https?://\S+$', f.get('src', '')): bad.append('"출처 주소"가 http 로 시작하는 주소가 아닙니다. 날짜와 장소를 확인한 공식 페이지 주소가 있어야 싣습니다.')
     s = e = None
     if f.get('s'):
         try: s = date(f['s']); e = date(f['e']) if f.get('e') else s
@@ -84,7 +85,7 @@ for i in issues:
             elif (e - s).days > 200: bad.append('기간이 200일을 넘습니다. 날짜를 확인해 주세요.')
     if bad: report[n] = '아직 안 실렸습니다. 아래를 고쳐 저장하면 다시 확인합니다.\n\n' + '\n'.join('- ' + b for b in bad); continue
     w = where(f) if s else None
-    p = dict(n=n, t=t, kind=f.get('kind') or '알림', s=s, e=e, place=f.get('place', ''), w=w, body=f['body'], src=f['src'], at=i['created_at'][:10], up=i['updated_at'][:10])
+    p = dict(n=n, t=t, kind=f.get('kind') or '알림', s=s, e=e, place=f.get('place', ''), w=w, body=f['body'], src=f.get('src', ''), at=i['created_at'][:10], up=i['updated_at'][:10])
     posts.append(p)
     m = f'실렸습니다. 1~3분 뒤 보입니다: {SITE}news/{n}.html\n\n'
     if not s: m += '날짜가 없는 글이라 지도에는 깃발이 안 섭니다.'
@@ -107,13 +108,13 @@ for p in posts:
         ld = {'@context': 'https://schema.org', '@type': 'Event', 'name': p['t'], 'startDate': str(p['s']), 'endDate': str(p['e']), 'description': p['body'][:300], 'location': {'@type': 'Place', 'name': p['place'] or '청주', 'address': '충청북도 청주시'}}
     page(f'news/{p["n"]}.html', f'{p["t"]}{" (" + d + ")" if d else ""} - 청주 소식', (f'{d} {p["place"]}. ' if d else '') + re.sub(r'\s+', ' ', p['body'])[:110],
          f'<p class="k">{E(p["kind"])}{" · 지난 행사" if past else ""}</p><h1>{E(p["t"])}</h1>' + (f'<table>{rows}</table>' if rows else '') + md(p['body']) + mapq +
-         f'<p class="src">출처: <a href="{E(p["src"])}" rel="nofollow noopener" target="_blank">{E(p["src"])}</a><br>올린 날 {p["at"]}. 일정은 바뀔 수 있으니 가시기 전에 출처에서 확인하세요.</p>', ld)
-card = lambda p: f'<li><a href="{p["n"]}.html"><b>{E(p["t"])}</b><span>{(str(p["s"].year) + "년 " + when(p["s"], p["e"])) if p["s"] else p["at"]}{" · " + E(p["place"]) if p["place"] else ""}</span></a></li>'
+         '<p class="src">' + (f'출처: <a href="{E(p["src"])}" rel="nofollow noopener{" sponsored" if "광고" in p["kind"] else ""}" target="_blank">{E(p["src"])}</a>' if p['src'] else '가게에서 알려 온 내용입니다.') + f'<br>올린 날 {p["at"]}. 내용은 바뀔 수 있으니 가시기 전에 확인하세요.' + ('<br>광고비를 받고 실은 글입니다.' if '광고' in p['kind'] else '') + '</p>', ld)
+card = lambda p: f'<li><a href="{p["n"]}.html"><b>{E(p["t"])}</b><span>{"광고 · " if "광고" in p["kind"] else ""}{(str(p["s"].year) + "년 " + when(p["s"], p["e"])) if p["s"] else p["at"]}{" · " + E(p["place"]) if p["place"] else ""}</span></a></li>'
 soon = sorted((p for p in posts if p['s'] and p['e'] >= today), key=lambda p: p['s'])
 rest = sorted((p for p in posts if not p['s']), key=lambda p: -p['n']); past = sorted((p for p in posts if p['s'] and p['e'] < today), key=lambda p: p['e'], reverse=True)
 sec = lambda h, l: f'<h2>{h}</h2><ul class="cards">' + ''.join(map(card, l)) + '</ul>' if l else ''
 page('news/index.html', '청주 소식 - 축제·행사·장날 일정', '청주에서 열리는 축제, 공연, 전시, 장날 일정. 3D 지도에서 열리는 자리를 바로 볼 수 있습니다.',
-     '<h1>청주 소식</h1><p>청주에서 열리는 축제와 행사입니다. 날짜가 가까워지면 <a href="../index.html">3D 지도</a>의 그 자리에 깃발이 섭니다.</p>' + (sec('다가오는 일정', soon) or '<h2>다가오는 일정</h2><p>아직 올라온 일정이 없습니다.</p>') + sec('알림', rest) + sec('지난 행사', past[:60]))
+     '<h1>청주 소식</h1><p>청주에서 열리는 축제와 행사입니다. 날짜가 가까워지면 <a href="../index.html">3D 지도</a>의 그 자리에 깃발이 섭니다.</p>' + (sec('다가오는 일정', soon) or '<h2>다가오는 일정</h2><p>아직 올라온 일정이 없습니다.</p>') + sec('가게 소식과 알림', rest) + sec('지난 행사', past[:60]))
 
 ev = [dict(n=p['n'], k=p['kind'], t=p['t'], s=str(p['s']), e=str(p['e']), d=when(p['s'], p['e']), p=p['place'], lat=p['w'][0] if p['w'] else None, lon=p['w'][1] if p['w'] else None, b=p['body'][:400], u=f'{SITE}news/{p["n"]}.html') for p in soon]
 json.dump({'events': ev}, open(os.path.join(root, 'events.json'), 'w', encoding='utf-8', newline='\n'), ensure_ascii=False, indent=0)
