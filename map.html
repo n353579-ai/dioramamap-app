@@ -45,6 +45,7 @@ window.__boot = function (frac, text) { var b = document.getElementById('bootBar
 .lb.veh{border-radius:10px;padding:3px 8px;font-size:13px;font-weight:900;color:#fff;background:var(--c,#1f7a5a);box-shadow:0 3px 9px rgba(20,30,30,.35);border:2px solid #fff}
 .lb.veh.sel{outline:3px solid #ffd54a}
 .lb.veh.fr{font-size:15px;padding:5px 12px;border-width:3px;border-radius:999px;letter-spacing:.2px}   /* 진짜 친구: 색깔별 이름표를 크게 */
+.lb.veh.fol,.lb.friend.fol{font-size:21px;padding:9px 18px;border-width:4px;width:auto;height:auto;border-radius:999px;z-index:5}
 .lb.friend{width:34px;height:34px;border-radius:50%;background:var(--c,#7a5ba6);color:#fff;font-size:15px;font-weight:900;border:3px solid #fff;box-shadow:0 4px 10px rgba(20,30,30,.35);padding:0}
 .lb.stop{width:26px;height:26px;border-radius:50%;background:#fff;color:#1f2a2e;border:3px solid var(--c,#1f7a5a);font-size:13px;font-weight:900;padding:0;box-shadow:0 2px 6px rgba(0,0,0,.3)}
 .lb.stop.next{background:#ffd54a;transform-origin:center;animation:pulse 1s infinite}
@@ -1229,7 +1230,7 @@ function updateLabels(dist) {
       const kk = placedFr.length, xs = x + (kk ? (kk % 2 ? 1 : -1) * Math.min(ww * 0.28, 26) : 0);   // 쌓일수록 좌우로 조금씩 엇갈리게 해서 글자가 반쯤 가려도 읽히게
       L.el.style.zIndex = String(60 - kk); placedFr.push(rr); show(L, xs, yy); continue; }
     const x = clamp(L.sx, L.w / 2 + 4, W - L.w / 2 - 4), y = L.sy, r = [x - L.w / 2, y - L.h, x + L.w / 2, y], tight = [r[0] + L.w * 0.3, r[1] + 5, r[2] - L.w * 0.3, r[3] - 5];
-    if (L.el.classList.contains('sel') || !hit(tight)) { placed.push(r); show(L, x, y); } else hide(L); }
+    if (L.el.classList.contains('sel') || L.el.classList.contains('fol') || !hit(tight)) { placed.push(r); show(L, x, y); } else hide(L); }
   for (const L of cand) if (L.pri != null) { const x = L.sx, y = L.sy, r = [x - L.w / 2, y - L.h, x + L.w / 2, y];
     if (r[0] < 3 || r[2] > W - 3 || r[1] < 3 || hit(r)) hide(L); else { placed.push(r); show(L, x, y); } }
 }
@@ -2105,13 +2106,17 @@ droneHere.style.cssText = 'position:fixed;right:12px;bottom:calc(var(--dockh,120
 document.body.appendChild(droneHere);
 droneHere.addEventListener('click', e => { e.stopPropagation(); if (!drone.on) return; drone.v = camera.position.clone().sub(controls.target); drone.paused = false; drone.res = true; droneHere.style.display = 'none'; });
 /* 따라가기 높이 (2026-12-22 회장님: 너무 붙어 있다, 항공뷰로 띄우니 어딘지 한눈에 보인다): 처음은 항공뷰, 단추 하나로 가까이·멀리, 마지막에 고른 거리와 높이를 기기에 기억한다. 항공뷰에서는 대상이 방향을 틀어도 지도를 돌리지 않는다 */
-const DRV = { far: mobile ? [65, 110] : [90, 155], near: [7.5, 10] }, droneFar = () => camera.position.y - controls.target.y > 40;
-const droneSaved = () => { try { const a = JSON.parse(localStorage.getItem('cjDroneV')); if (Array.isArray(a) && a[0] >= 0 && a[0] < 250 && a[1] > 1 && a[1] < 250) return a; } catch (e) {} return DRV.far; };
-const droneKeep = v => { try { localStorage.setItem('cjDroneV', JSON.stringify([+Math.hypot(v.x, v.z).toFixed(1), +v.y.toFixed(1)])); } catch (e) {} };
+/* 2026-12-28 회장님: 휴대폰은 화면이 작아 더 높이서 봐야 어딘지 안다 → 넓게(휴대폰 기본) / 동네 / 가까이 세 단계. 값은 [옆으로, 위로] (1 = 10m). 손가락으로는 20km까지 */
+const DRV = [['넓게', mobile ? [340, 600] : [300, 520]], ['동네', mobile ? [65, 110] : [90, 155]], ['가까이', [7.5, 10]]], DRV_MAX = 2000, droneFar = () => camera.position.y - controls.target.y > 40;
+const droneSaved = () => { try { const a = JSON.parse(localStorage.getItem('cjDroneV2')); if (Array.isArray(a) && a[0] >= 0 && a[1] > 1 && Math.hypot(a[0], a[1]) <= DRV_MAX) return a; } catch (e) {} return DRV[mobile ? 0 : 1][1]; };
+const droneKeep = v => { try { localStorage.setItem('cjDroneV2', JSON.stringify([+Math.hypot(v.x, v.z).toFixed(1), +v.y.toFixed(1)])); } catch (e) {} };
 function droneTo(h) { const o = camera.position.clone().sub(controls.target), l = Math.hypot(o.x, o.z) || 1; drone.v = new THREE.Vector3(o.x / l * h[0], h[1], o.z / l * h[0]); drone.paused = false; drone.res = true; droneHere.style.display = 'none'; }
-function droneFlip() { if (!drone.on) return; const h = (drone.res && drone.v ? drone.v.y > 40 : droneFar()) ? DRV.near : DRV.far; droneTo(h); droneKeep(drone.v); }
-function droneOff() { if (!drone.on) return; if (!drone.res && !drone.paused) droneKeep(camera.position.clone().sub(controls.target)); drone.on = null; drone.paused = false; drone.res = false; droneHere.style.display = 'none'; controls.enabled = !window.__walkStep; controls.zoomToCursor = true; $('#droneBtn').setAttribute('aria-pressed', 'false'); $('#droneBtn').textContent = '드론으로 따라가기'; document.body.classList.remove('droning'); }
-function droneOn(m, free) { m = m || sel || realSel; if (!m || !m.obj) return; if (window.__walkOff) window.__walkOff(); camAnim = null; fanHide();
+const droneNext = () => { const y = drone.res && drone.v ? drone.v.y : camera.position.y - controls.target.y; return DRV[y > 250 ? 1 : y > 40 ? 2 : 0]; };
+function droneFlip() { if (!drone.on) return; droneTo(droneNext()[1]); droneKeep(drone.v); }
+/* 따라가는 대상의 이름표는 크게, 아무리 멀어도 보이게 */
+function droneMark(m, on) { const L = m && m.label; if (!L) return; L.el.classList.toggle('fol', on); if (on) { drone.md = L.maxDist; L.maxDist = 1e9; } else if (drone.md != null) { L.maxDist = drone.md; drone.md = null; } }
+function droneOff() { if (!drone.on) return; droneMark(drone.on, false); if (drone.max) { controls.maxDistance = drone.max; drone.max = 0; } if (!drone.res && !drone.paused) droneKeep(camera.position.clone().sub(controls.target)); drone.on = null; drone.paused = false; drone.res = false; droneHere.style.display = 'none'; controls.enabled = !window.__walkStep; controls.zoomToCursor = true; $('#droneBtn').setAttribute('aria-pressed', 'false'); $('#droneBtn').textContent = '드론으로 따라가기'; document.body.classList.remove('droning'); }
+function droneOn(m, free) { m = m || sel || realSel; if (!m || !m.obj) return; if (window.__walkOff) window.__walkOff(); camAnim = null; fanHide(); if (drone.on) droneMark(drone.on, false); droneMark(m, true); if (!drone.max) { drone.max = controls.maxDistance; controls.maxDistance = Math.max(drone.max, DRV_MAX); }
   Object.assign(drone, { on: m, free: !!free, yaw: null, last: null, paused: false, res: true, v: null }); controls.enabled = true; controls.zoomToCursor = false; droneHere.style.display = 'none'; $('#droneBtn').setAttribute('aria-pressed', 'true'); $('#droneBtn').textContent = '따라가기 그만'; document.body.classList.add('droning'); droneTo(droneSaved()); }
 $('#droneBtn').addEventListener('click', () => drone.on ? droneOff() : droneOn());
 $('#places').addEventListener('click', droneOff, true); addEventListener('keydown', e => { if (e.code === 'Escape') droneOff(); });
@@ -2121,15 +2126,16 @@ $('#places').addEventListener('click', droneOff, true); addEventListener('keydow
     const pan = e.pointerType === 'mouse' ? (e.buttons & 2) : pts.size === 1;
     if (pan && pts.size === 1 && Math.hypot(e.clientX - q.x0, e.clientY - q.y0) > 10) { drone.paused = true; drone.res = false; droneHere.style.display = ''; } }, true);
   const up = e => { pts.delete(e.pointerId); }; el.addEventListener('pointerup', up, true); el.addEventListener('pointercancel', up, true); }
-(function droneLoop() { requestAnimationFrame(droneLoop); const m = drone.on; if (!m) return;
+(function droneLoop() { requestAnimationFrame(droneLoop); const nowD = performance.now(), dtD = Math.min(0.5, (nowD - (drone.t || nowD)) / 1000); drone.t = nowD; const m = drone.on; if (!m) return;
   if ((!drone.free && m !== sel && m !== realSel) || !m.obj.parent || window.__walkStep) { droneOff(); return; }
   const p = m.obj.position; let dyaw = 0;
   if (drone.last) { const dx = p.x - drone.last.x, dz = p.z - drone.last.z; if (dx * dx + dz * dz > 1e-7) { const a = Math.atan2(dx, dz); if (drone.yaw == null) drone.yaw = a; else { dyaw = Math.atan2(Math.sin(a - drone.yaw), Math.cos(a - drone.yaw)) * 0.04; drone.yaw += dyaw; if (droneFar()) dyaw = 0; } } }
   if (drone.yaw == null) drone.yaw = m.obj.rotation.y;
   const fx = Math.sin(drone.yaw), fz = Math.cos(drone.yaw);
   if (drone.res) {   /* 처음 잡을 때와 "현위치"를 눌렀을 때: 대상 앞 30m를 보는 자리로 부드럽게 간다. 처음에는 뒤 75m·위 100m(2026-12-21 회장님: 지도가 더 크게 보이게, 전에는 뒤 120m·위 150m), 현위치는 고른 거리·각도 그대로 */
-    const T = new THREE.Vector3(p.x + fx * 3, p.y, p.z + fz * 3), v = drone.v || new THREE.Vector3(-fx * 7.5, 10, -fz * 7.5), C = T.clone().add(v);
-    controls.target.lerp(T, 0.12); camera.position.lerp(C, 0.12);
+    const v = drone.v || new THREE.Vector3(-fx * 7.5, 10, -fz * 7.5), ah = Math.min(3, v.length() * 0.05), T = new THREE.Vector3(p.x + fx * ah, p.y, p.z + fz * ah), C = T.clone().add(v);   /* 세로 화면의 '가까이'는 폭이 30m뿐이라 30m 앞을 보면 대상이 밖으로 나갔다 */
+    if (drone.last) { const mv = p.clone().sub(drone.last); controls.target.add(mv); camera.position.add(mv); }   // 대상이 움직인 만큼 먼저 같이 가고, 남은 거리만 시간에 맞춰 좁힌다 (느린 기기에서 대상이 화면 밖으로 밀리던 것)
+    const kD = 1 - Math.exp(-7.5 * dtD); controls.target.lerp(T, kD); camera.position.lerp(C, kD);
     if (controls.target.distanceToSquared(T) < 0.25 && camera.position.distanceToSquared(C) < 1) drone.res = false;   // 대상이 달리는 중이라 뒤쫓는 자리가 늘 조금 늦으므로 5m·10m 안이면 다 간 것으로 본다
   } else if (!drone.paused && drone.last) {   /* 따라가는 중: 카메라와 보는 점이 대상과 같이 움직이고, 대상이 방향을 틀면 그만큼 같이 돈다 */
     const c = camera.position.clone().sub(drone.last), t = controls.target.clone().sub(drone.last);
@@ -2139,10 +2145,10 @@ $('#places').addEventListener('click', droneOff, true); addEventListener('keydow
 
 setInterval(() => { $('#droneBtn').style.display = (sel || realSel) ? '' : 'none'; }, 250);
 /* 따라가는 동안에는 안내판을 닫아 두고, 화면 위쪽에 '따라가기 그만' 단추만 띄운다 */
-{ const b = document.createElement('button'); b.id = 'followStop'; b.className = 'chip'; b.textContent = '따라가기 그만'; b.style.cssText = 'position:fixed;left:50%;top:' + (mobile ? 112 : 10) + 'px;white-space:nowrap;transform:translateX(-50%);z-index:12;min-height:44px;font-size:15px;display:none;background:#1f7a5a;color:#fff;border-color:#1f7a5a'; document.body.appendChild(b); b.addEventListener('click', e => { e.stopPropagation(); droneOff(); });
+{ const b = document.createElement('button'); b.id = 'followStop'; b.className = 'chip'; b.textContent = '따라가기 그만'; b.style.cssText = 'position:fixed;left:50%;top:' + (mobile ? 122 : 10) + 'px;white-space:nowrap;transform:translateX(-50%);z-index:12;min-height:44px;font-size:15px;display:none;background:#1f7a5a;color:#fff;border-color:#1f7a5a'; document.body.appendChild(b); b.addEventListener('click', e => { e.stopPropagation(); droneOff(); });
   const z = document.createElement('button'); z.id = 'followZoom'; z.className = 'chip'; z.style.cssText = b.style.cssText + ';background:#fff;color:#1f7a5a'; document.body.appendChild(z); z.addEventListener('click', e => { e.stopPropagation(); droneFlip(); });
   b.style.transform = 'translateX(calc(-100% - 4px))'; z.style.transform = 'translateX(4px)';
-  setInterval(() => { const on = !!drone.on; b.style.display = z.style.display = on ? '' : 'none'; if (on) { const t = (drone.res && drone.v ? drone.v.y > 40 : droneFar()) ? '가까이' : '멀리'; if (z.textContent !== t) z.textContent = t; } if (on && !sheet.hidden) sheet.hidden = true; }, 250); }   /* 따라가는 동안에는 정보 창을 닫아 두고 '따라가기 그만' 단추만 보인다 (회장님 2026-12-21: 글이 지도를 가린다) */
+  setInterval(() => { const on = !!drone.on; b.style.display = z.style.display = on ? '' : 'none'; if (on) { const t = droneNext()[0]; if (z.textContent !== t) z.textContent = t; } if (on && !sheet.hidden) sheet.hidden = true; }, 250); }   /* 따라가는 동안에는 정보 창을 닫아 두고 '따라가기 그만' 단추만 보인다 (회장님 2026-12-21: 글이 지도를 가린다) */
 
 if (BG) await pause();
 /* ===== 방향키로 날아다니기: 방향키·WASD 로 보는 방향 기준 앞뒤좌우로 지도 위를 난다. Q·E 로 돌고, +·- 로 가까이·멀리. Shift 는 빠르게. 글자 칸에 치는 중에는 안 움직인다 ===== */
@@ -2684,7 +2690,7 @@ addEventListener('resize', () => { camera.aspect = innerWidth / innerHeight; cam
    __cj.view(x, z, 거리m, 높이m, 방위도, 바라볼 높이m): x·z 미터(합친 화면 좌표), 방위 0=남쪽에서 북쪽을 봄(카메라가 +z 쪽), 90=서쪽에서(카메라가 +x 쪽). 바라보는 점과 카메라 모두 그 자리 땅 높이 기준. */
 window.__view = (x, z, dist = 60, hgt = 30, azDeg = 0, lookH = 8) => { const az = azDeg * Math.PI / 180, g = H(x, z), gc = H(x + Math.sin(az) * dist, z + Math.cos(az) * dist);
   flyTo({ p: [x * U + Math.sin(az) * dist * U, Math.max(g, gc) + hgt * U, z * U + Math.cos(az) * dist * U], t: [x * U, g + lookH * U, z * U] }); };
-window.__cj = { exFriends: friends, scene, EDGE, GAP, view: window.__view, look: (x, z, d = 34, h = 26, a = -0.5) => flyTo(viewOf({ x, z }, d, h, a)), nReal, nBuild, trees: trees.length, routes: routes.map(r => ({ name: r.name, stops: r.stops.length, km: +(r.lenM / 1000).toFixed(2) })), select, buses, riders, setView, setSeason, setHour: h => { hour = h; hourIn.value = h; applySky(); }, setWeather: w => { weather = w; applySky(); }, renderer, realStat, realBus, selectReal, traf, carSim, droneOn, droneOff, drone, camPos: () => camera.position, realSky, keepers, talkTo, fanShow, walk, walkOn, walkOff, shopSys, signSys, city, QL, setQ, DOF, share, tour, tourOn, tourOff, nearNode, roadPath, roadGraph, followRoads };
+window.__cj = { camera, controls, exFriends: friends, scene, EDGE, GAP, view: window.__view, look: (x, z, d = 34, h = 26, a = -0.5) => flyTo(viewOf({ x, z }, d, h, a)), nReal, nBuild, trees: trees.length, routes: routes.map(r => ({ name: r.name, stops: r.stops.length, km: +(r.lenM / 1000).toFixed(2) })), select, buses, riders, setView, setSeason, setHour: h => { hour = h; hourIn.value = h; applySky(); }, setWeather: w => { weather = w; applySky(); }, renderer, realStat, realBus, selectReal, traf, carSim, droneOn, droneOff, drone, camPos: () => camera.position, realSky, keepers, talkTo, fanShow, walk, walkOn, walkOff, shopSys, signSys, city, QL, setQ, DOF, share, tour, tourOn, tourOff, nearNode, roadPath, roadGraph, followRoads };
 
 /* 자동 미리 받기 (회장님: "앞부분만 보여 주고, 나머지 전체는 자동으로 받게"): 첫 화면이 뜬 뒤 8초 쉬었다가, 아직 안 받은 칸의 자료(건물·길·높이·납작 지도)를 가까운 칸부터 하나씩 천천히 받아 기기에 저장해 둔다.
    저장 주소(?v=지문)로 받으므로 나중에 옆 동네로 가도 다시 안 받는다. 다 받으면 기억해 두어(localStorage cjPrefetch) 다음부터는 하지 않는다. 데이터 절약 모드, 화면이 가려진 동안, 뒤에서 미리 짓는 화면(bg)에서는 안 한다.
@@ -2746,7 +2752,7 @@ if (location.protocol === 'file:') (function () {
 /* 앱(file:)에서는 예시 요소(예시 친구 A~D, 배달 라이더, 예시 버스, '예시' 안내 배지)를 숨긴다. 구글 플레이 설명이 실제로 되는 기능만 말하기 때문이다(2026-12-21). 진짜 버스는 realBus라 그대로 나온다. */
 if (location.protocol === 'file:') (function () {
   const hide = () => { try {
-    ['rider', 'friend'].forEach(k => { groups[k].visible = false; const b = document.querySelector('.layer[data-layer="' + k + '"]'); if (b) b.style.display = 'none'; });
+    ['rider', 'friend'].forEach(k => { groups[k].visible = false; const b = document.querySelector('.layer[data-layer="' + k + '"]'); if (b) b.remove(); });   /* 숨기기만 하면 위치 나누기(exFriendsAuto)가 2초마다 다시 보여서 메뉴가 깜빡였다 (2026-12-28 회장님) */
     const bb = document.querySelector('.layer[data-layer="bus"]'); if (bb && /예시/.test(bb.textContent)) bb.textContent = '버스';
     const bd = document.querySelector('.badge'); if (bd) bd.style.display = 'none';
     buses.forEach(b => { b.obj.visible = false; if (b.label) { removeLabel(b.label); b.label = null; } });
