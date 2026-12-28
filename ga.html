@@ -6,7 +6,9 @@
 (function () {
   var d; try { d = window.parent !== window && parent.cjGaData; } catch (e) {}
   if (!d) return;
-  history.replaceState(null, '', location.origin + parent.location.pathname);   // 쿼리와 # 는 버린다
+  var keep = new URLSearchParams();   // 홍보 링크의 출처 꼬리표(utm_)만 남기고 나머지 쿼리와 # 는 버린다
+  new URLSearchParams(parent.location.search).forEach(function (v, k) { if (/^utm_(source|medium|campaign|content|term)$/.test(k)) keep.append(k, v); });
+  history.replaceState(null, '', location.origin + parent.location.pathname + (keep.toString() ? '?' + keep : ''));
   Object.defineProperty(document, 'referrer', { get: function () { return d.ref; } });
   document.title = d.title;
   window.dataLayer = [];
