@@ -63,7 +63,7 @@ def page(path, title, desc, body, ld=None, depth=1):
 ''' + (('<script type="application/ld+json">' + json.dumps(ld, ensure_ascii=False).replace('<', '\\u003c') + '</script>\n') if ld else '') + f'''</head><body><header><a class="logo" href="{up}index.html">디오라마 맵</a><nav><a href="{up}guide/index.html">소개</a><a href="{up}news/index.html">청주 소식</a></nav></header>
 <main>
 {body}
-</main><footer>디오라마 맵 · 문의 gmuamake@gmail.com · <a href="{up}privacy.html">개인정보처리방침</a></footer></body></html>
+</main><footer>디오라마 맵 · 문의 gmuamake@gmail.com · <a href="{up}privacy.html">개인정보처리방침</a></footer><script src="{up}appbar.js"></script></body></html>
 '''
     p = os.path.join(root, path); os.makedirs(os.path.dirname(p), exist_ok=True)
     open(p, 'w', encoding='utf-8', newline='\n').write(h)
