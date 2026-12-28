@@ -1,0 +1,49 @@
+name: 청주 소식 쓰기
+description: 축제·행사·장날 소식을 올립니다. 올리면 1~3분 뒤 웹 글과 지도 깃발로 저절로 나옵니다. (저장소 주인이 쓴 글만 실립니다)
+title: ""
+body:
+  - type: markdown
+    attributes:
+      value: "제목은 위 칸에 행사 이름만 적어 주세요. 예: 청주 ○○축제"
+  - type: dropdown
+    id: kind
+    attributes:
+      label: 종류
+      options: [축제·행사, 공연·전시, 시장·장날, 알림]
+    validations: { required: true }
+  - type: input
+    id: start
+    attributes:
+      label: 시작 날짜
+      description: 날짜가 없는 글이면 비워 둡니다 (지도에는 안 뜨고 글만 실립니다)
+      placeholder: "2027-04-03"
+  - type: input
+    id: end
+    attributes:
+      label: 끝 날짜
+      description: 하루짜리면 비워 둡니다
+      placeholder: "2027-04-05"
+  - type: input
+    id: place
+    attributes:
+      label: 장소
+      placeholder: 청주예술의전당
+  - type: input
+    id: coord
+    attributes:
+      label: 좌표 (위도, 경도)
+      description: 지도에 깃발을 세울 자리. 비우면 장소 이름으로 찾아봅니다
+      placeholder: "36.6422, 127.4697"
+  - type: textarea
+    id: body
+    attributes:
+      label: 내용
+      description: 확인한 사실만 직접 쓴 문장으로. 다른 글을 그대로 옮기지 않습니다
+    validations: { required: true }
+  - type: input
+    id: source
+    attributes:
+      label: 출처 주소
+      description: 날짜와 장소를 확인한 공식 페이지 (청주시, 주최 측 등)
+      placeholder: "https://www.cheongju.go.kr/..."
+    validations: { required: true }

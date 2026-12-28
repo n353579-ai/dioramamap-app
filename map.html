@@ -81,7 +81,7 @@ window.__boot = function (frac, text) { var b = document.getElementById('bootBar
   <h1 id="ttl">디오라마 맵</h1>
   <p>실제 도로·건물 위치로 만든 2×2km 디오라마<br><small>도로 © OpenStreetMap contributors (ODbL) · 건물: 국토교통부 GIS건물통합정보 · 교통: 국가교통정보센터 · 가게: 소상공인시장진흥공단</small></p>
   <span class="badge">버스·라이더·친구 위치는 예시 · 실시간 아님</span>
-  <div style="margin-top:6px;font-size:12px;color:#51625c">광고 문의 · <a href="mailto:gmuamake@gmail.com" style="color:#1f7a5a;font-weight:700;text-decoration:none">gmuamake@gmail.com</a></div>
+  <div style="margin-top:6px;font-size:12px;color:#51625c">광고 문의 · <a href="mailto:gmuamake@gmail.com" style="color:#1f7a5a;font-weight:700;text-decoration:none">gmuamake@gmail.com</a> · <a href="https://n353579-ai.github.io/dioramamap-app/guide/index.html" target="_blank" rel="noopener" style="color:#1f7a5a;font-weight:700;text-decoration:none">소개</a></div>
 </header>
 
 <aside id="sheet" hidden>
@@ -2542,6 +2542,35 @@ const share = { room: '', id: '', name: '', on: false, send: true, friends: new 
   if (invited && invited !== share.room) setTimeout(() => share.open(), 1200);                 // 초대 주소로 들어왔으면 들어가기 창을 띄운다
   else if (share.room && LS('cjShareOn') === '1' && share.name) start(share.room);            // 전에 켜 둔 채였으면 다시 잇는다
 }
+
+/* ===== 청주 소식: 깃허브에 올린 축제·행사 글(events.json)을 받아 그 자리에 깃발과 "10월 3일~5일 ○○축제" 이름표를 세운다.
+   글쓰기: 공개 저장소 dioramamap-app 의 이슈 "청주 소식 쓰기" → .github/news/build.py 가 글과 events.json 을 만든다. 앱도 같은 주소를 읽으므로 새 소식 때문에 앱을 다시 올릴 필요가 없다.
+   깃발은 시작 45일 전부터 끝나는 날까지. 시험: 내 컴퓨터에서 주소에 ?ev=파일 */
+const EVT = { list: [], made: [], at: 0 };
+{ const SRC = (/^(127\.0\.0\.1|localhost)$/.test(location.hostname) && QS0.get('ev')) || 'https://n353579-ai.github.io/dioramamap-app/events.json', NEWS = 'https://n353579-ai.github.io/dioramamap-app/news/index.html';
+  const esc = t => String(t == null ? '' : t).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c])), day = n => new Date(Date.now() + 9 * 36e5 + (n || 0) * 864e5).toISOString().slice(0, 10);   // 한국 날짜
+  const loc = e => [(e.lon - 127.489) / 0.0000112 - ORG[0], (36.6356 - e.lat) / 0.000009 - ORG[1]], here = e => { if (e.lat == null) return false; const [x, z] = loc(e); return (Math.abs(x) < HX - 5 && Math.abs(z) < HZ - 5) || !!EDGE.at(x, z); };
+  const state = e => e.s <= day() ? '지금 하는 중' : e.s === day(1) ? '내일부터' : Math.round((Date.parse(e.s) - Date.parse(day())) / 864e5) + '일 뒤';
+  const link = u => /^https:\/\/n353579-ai\.github\.io\//.test(u || '') ? u : NEWS;
+  const mk = e => { const [x, z] = loc(e), on = e.s <= day(), g = new THREE.Group(), c = on ? 0xe4573d : 0xe0a21b;
+    const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, 3.4, 8), new THREE.MeshBasicMaterial({ color: 0xf6f1e4 })); pole.position.y = 1.7; g.add(pole);
+    const fl = new THREE.Mesh(new THREE.PlaneGeometry(1.3, 0.75, 6, 1), new THREE.MeshBasicMaterial({ color: c, side: THREE.DoubleSide })); fl.position.set(0.68, 2.98, 0); g.add(fl);
+    const y = roofAt(x, z); g.position.set(x * U, H(x, z) + y, z * U); world.add(g);
+    const nm = e.t.length > 14 ? e.t.slice(0, 13) + '…' : e.t, L = addLabel('place', e.d + '\n' + nm, g, 3.55, { pri: 0, dot: on ? '#e4573d' : '#e0a21b', onClick: () => show(e, true) }); L.el.style.whiteSpace = 'pre'; L.el.style.lineHeight = '1.35'; L.el.style.textAlign = 'left'; L.el.style.height = 'auto'; L.w = Math.max(e.d.length * 11, nm.length * 14) + 36; L.h = 50; labels.splice(labels.indexOf(L), 1); labels.unshift(L);   // 겹치면 다른 장소 이름보다 먼저 자리를 잡는다
+    EVT.made.push({ e, g, L, y, x, z }); };
+  const draw = () => { EVT.made.forEach(m => { removeLabel(m.L); world.remove(m.g); m.g.traverse(o => { if (o.geometry) { o.geometry.dispose(); o.material.dispose(); } }); }); EVT.made = []; EVT.list.forEach(e => { if (e.s <= day(45) && here(e)) mk(e); }); };
+  const open = () => { clearSel(); fanHide(); sheet.hidden = false; sheetBody.dataset.kind = 'ev'; };
+  const show = (e, there) => { open(); sheetBody.innerHTML = `<h2>${esc(e.t)}</h2><div class="sub">${esc(e.k)} · ${state(e)}</div><div class="now">${esc(e.d)}${e.p ? '<br>' + esc(e.p) : ''}</div><div style="font-size:14px;line-height:1.6;white-space:pre-line">${esc(e.b)}</div>` +
+      `<div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:10px"><a class="chip" style="display:inline-flex;align-items:center;text-decoration:none;color:inherit" target="_blank" rel="noopener" href="${esc(link(e.u))}">글과 출처 보기</a><button class="chip" id="evAll">다른 소식</button></div><div class="note">일정은 바뀔 수 있어요. 가시기 전에 출처에서 확인하세요.</div>`;
+    $('#evAll').addEventListener('click', all); if (!there && e.lat != null) fly(e); };
+  const fly = e => { const [x, z] = loc(e); if (here(e)) { flyTo(viewOf({ x, z }, 26, 20, -0.5)); return; } const wx = x + ORG[0], wz = z + ORG[1]; if ((window.CJ_INDEX || []).some(t => t.col === Math.round(wx / 2000) && t.row === Math.round(wz / 2000))) city.go(wx, wz, null); };
+  const all = () => { open(); const l = EVT.list; sheetBody.innerHTML = `<h2>청주 소식</h2><div class="sub">${l.length ? '다가오는 일정 ' + l.length + '개' : '아직 올라온 일정이 없어요'}</div>` + l.map((e, i) => `<button data-ev="${i}" style="display:block;width:100%;min-height:52px;text-align:left;border:0;border-top:1px solid #e3e8e2;background:none;padding:9px 2px;font:inherit;color:inherit"><b style="display:block;font-size:15px">${esc(e.t)}</b><span style="font-size:13px;color:#5c6d67">${esc(e.d)}${e.p ? ' · ' + esc(e.p) : ''} · ${state(e)}</span></button>`).join('') +
+      `<div class="note"><a href="${NEWS}" target="_blank" rel="noopener">웹에서 전체 소식 보기</a></div>`; sheetBody.querySelectorAll('[data-ev]').forEach(b => b.addEventListener('click', () => show(l[+b.dataset.ev], false))); };
+  const load = () => { EVT.at = Date.now(); fetch(SRC + (SRC.includes('?') ? '&' : '?') + 't=' + Math.floor(Date.now() / 6e5)).then(r => r.ok ? r.json() : null).then(J => { if (!J || !Array.isArray(J.events)) return; EVT.list = J.events.filter(e => e && e.t && e.s && e.e >= day()).sort((a, b) => a.s < b.s ? -1 : 1); draw(); }).catch(() => {}); };
+  const btn = document.createElement('button'); btn.className = 'chip'; btn.id = 'evBtn'; btn.textContent = '청주 소식'; ($('#cityBtn') || $('#tourBtn')).after(btn); btn.addEventListener('click', ev => { ev.stopPropagation(); all(); });
+  EVT.all = all; EVT.show = show; load();
+  setInterval(() => { if (document.hidden) return; if (Date.now() - EVT.at > 30 * 6e4) load(); EVT.list.forEach(e => { if (e.s <= day(45) && here(e) && !EVT.made.some(m => m.e === e)) mk(e); });   // 칸 밖 동네는 나중에 올라오므로 그때 세운다
+    EVT.made.forEach(m => { m.g.position.y = H(m.x, m.z) + m.y; }); }, 5000); }
 
 /* ===== 자동 둘러보기: 중요한 곳을 차례로 날아가 천천히 한 바퀴 돌며 보여 준다. 화면을 누르거나 키를 누르면 멈춘다 ===== */
 const tour = { on: false, i: -1, t: 0, list: [], stay: 11 };
